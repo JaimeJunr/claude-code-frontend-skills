@@ -1,6 +1,6 @@
 ---
-name: ship
-description: Commit, push and open the pull request for a change in this repo, after the local gate passes. Use when the user says "abre o PR", "ship", "commita e sobe", "open the PR" or the work on a branch is done and approved.
+name: pr
+description: Commit, push and open the pull request for a change in this repo, after the local gate passes. Use when the user says "abre o PR", "/pr", "commita e sobe", "open the PR" or the work on a branch is done and approved. Formerly `ship`; Claude Code's built-in /ship hid it.
 ---
 
 # Ship a change
