@@ -70,7 +70,7 @@ git config core.hooksPath .githooks
   secret scan and the install smoke.
 
 Work on a branch, never on `main`; `main` requires the `validate` check. Open
-PRs with the `ship` project skill (`.claude/skills/ship/`): it runs the gate,
+PRs with the `pr` project skill (`.claude/skills/pr/`): it runs the gate,
 commits, pushes and writes the PR body.
 
 ## Before opening a PR
