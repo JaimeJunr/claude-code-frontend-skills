@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  VIEWPORTS, planCells, groupByLaunch, cellFileName, fontPrefs, parseThemeSpec, applyTheme, storyRoutes, parseList, cellsFromOptions,
+  VIEWPORTS, planCells, groupByLaunch, cellFileName, fontPrefs, parseThemeSpec, applyTheme, themeCheck, hasErrorOverlay, resolveRoute, storyRoutes, parseList, cellsFromOptions,
 } from '../../plugins/frontend-stack/skills/visual-state-matrix/scripts/matrix-plan.mjs';
 
 test('default matrix: 2 themes x 3 scales x (phone+tablet in 2 orientations, desktop in 1)', () => {
@@ -49,8 +49,18 @@ test('fontPrefs scales the browser default font size from 16px', () => {
 
 test('cellFileName is stable and filesystem safe', () => {
   const [cell] = planCells({ themes: ['dark'], scales: [1.5], viewports: ['phone'], orientations: ['landscape'] });
-  assert.equal(cellFileName('login', '/iframe.html?id=a/b&viewMode=story', cell), 'login-iframe-html-id-a-b-viewMode-story--phone-landscape-dark-x1.5.png');
-  assert.equal(cellFileName('login', '/', cell), 'login-home--phone-landscape-dark-x1.5.png');
+  const name = cellFileName('login', '/iframe.html?id=a/b&viewMode=story', cell);
+  assert.match(name, /^login-iframe-html-id-a-b-viewMode-story-[0-9a-f]{6}--phone-landscape-dark-x1\.5\.png$/);
+  assert.equal(name, cellFileName('login', '/iframe.html?id=a/b&viewMode=story', cell), 'same route, same name');
+  assert.match(cellFileName('login', '/', cell), /^login-home-[0-9a-f]{6}--phone-landscape-dark-x1\.5\.png$/);
+});
+
+test('cellFileName keeps routes that share a slug apart (no silent overwrite)', () => {
+  const [cell] = planCells({ themes: ['light'], scales: [1], viewports: ['phone'], orientations: ['portrait'] });
+  const a = cellFileName('x', '/users/new', cell);
+  const b = cellFileName('x', '/users-new', cell);
+  assert.notEqual(a, b);
+  assert.equal(cellFileName('x', '/a?x=1', cell) === cellFileName('x', '/a?x=2', cell), false, 'query strings differ too');
 });
 
 test('parseThemeSpec reads class and attribute switches', () => {
@@ -66,7 +76,8 @@ function fakeRoot() {
   return {
     attrs, classes,
     setAttribute: (k, v) => attrs.set(k, v),
-    classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) },
+    getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
+    classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) },
   };
 }
 
@@ -82,19 +93,56 @@ test('applyTheme toggles the dark class', () => {
   applyTheme(root, 'light', spec); assert.ok(!root.classes.has('dark'));
 });
 
+test('themeCheck says how the theme was applied and whether the page still has it', () => {
+  const attr = parseThemeSpec({ themeAttr: 'data-mode' });
+  const root = fakeRoot();
+  applyTheme(root, 'dark', attr);
+  assert.deepEqual(themeCheck(root, 'dark', attr), { applied: 'attribute data-mode=dark', ok: true });
+  root.setAttribute('data-mode', 'light'); // the app fought back
+  assert.deepEqual(themeCheck(root, 'dark', attr), { applied: 'attribute data-mode=dark', ok: false });
+  const cls = parseThemeSpec({ themeClass: 'dark' });
+  const r2 = fakeRoot(); applyTheme(r2, 'dark', cls);
+  assert.deepEqual(themeCheck(r2, 'dark', cls), { applied: 'class dark', ok: true });
+  assert.deepEqual(themeCheck(fakeRoot(), 'light', cls), { applied: 'class dark', ok: true }, 'light means the class is absent');
+});
+
+test('themeCheck without a switch is prefers-color-scheme only, never claimed as applied to the app', () => {
+  assert.deepEqual(themeCheck(fakeRoot(), 'dark', parseThemeSpec({})), { applied: 'prefers-color-scheme only (the app may ignore it)', ok: true });
+});
+
+test('resolveRoute keeps the Storybook base path and leaves root-absolute routes alone', () => {
+  assert.equal(resolveRoute('https://ex.com/storybook', 'iframe.html?id=a&viewMode=story', true), 'https://ex.com/storybook/iframe.html?id=a&viewMode=story');
+  assert.equal(resolveRoute('https://ex.com/storybook/', 'iframe.html?id=a', true), 'https://ex.com/storybook/iframe.html?id=a');
+  assert.equal(resolveRoute('http://localhost:3000/app', '/a', false), 'http://localhost:3000/a');
+});
+
+test('hasErrorOverlay: the Next.js portal alone is not an error, a dialog or toast inside it is', () => {
+  const doc = (portalChildren, hasPortal = true) => ({
+    querySelector: (sel) => {
+      if (sel.includes('vite-error-overlay')) return null;
+      if (sel === 'nextjs-portal') return hasPortal ? { shadowRoot: { querySelector: (s) => (portalChildren.some((c) => s.includes(c)) ? {} : null) } } : null;
+      return null;
+    },
+  });
+  assert.equal(hasErrorOverlay(doc(['data-nextjs-dev-tools-button'])), false, 'healthy page keeps an empty-ish portal');
+  assert.equal(hasErrorOverlay(doc(['data-nextjs-dialog-overlay'])), true);
+  assert.equal(hasErrorOverlay(doc(['data-nextjs-toast'])), true);
+  assert.equal(hasErrorOverlay(doc([], false)), false);
+});
+
 test('storyRoutes reads a Storybook index.json (entries) and skips docs', () => {
   const index = { v: 5, entries: {
     'button--primary': { type: 'story', id: 'button--primary', title: 'Button', name: 'Primary' },
     'button--docs': { type: 'docs', id: 'button--docs', title: 'Button', name: 'Docs' },
     'form--error': { type: 'story', id: 'form--error', title: 'Form', name: 'Error' },
   } };
-  assert.deepEqual(storyRoutes(index), ['/iframe.html?id=button--primary&viewMode=story', '/iframe.html?id=form--error&viewMode=story']);
-  assert.deepEqual(storyRoutes(index, 'form'), ['/iframe.html?id=form--error&viewMode=story']);
+  assert.deepEqual(storyRoutes(index), ['iframe.html?id=button--primary&viewMode=story', 'iframe.html?id=form--error&viewMode=story']);
+  assert.deepEqual(storyRoutes(index, 'form'), ['iframe.html?id=form--error&viewMode=story']);
 });
 
 test('storyRoutes reads the older stories.json shape', () => {
   const old = { v: 3, stories: { 'a--b': { id: 'a--b', kind: 'A', name: 'B' } } };
-  assert.deepEqual(storyRoutes(old), ['/iframe.html?id=a--b&viewMode=story']);
+  assert.deepEqual(storyRoutes(old), ['iframe.html?id=a--b&viewMode=story']);
 });
 
 test('storyRoutes fails on an unknown shape, naming what it got', () => {

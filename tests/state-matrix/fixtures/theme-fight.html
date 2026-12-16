@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>theme fight</title>
+<div data-matrix-state="ok"><p>An app that puts its own theme back.</p></div>
+<script>
+  const root = document.documentElement;
+  root.setAttribute('data-mode', 'light');
+  new MutationObserver(() => { if (root.getAttribute('data-mode') !== 'light') root.setAttribute('data-mode', 'light'); })
+    .observe(root, { attributes: true, attributeFilter: ['data-mode'] });
+</script>

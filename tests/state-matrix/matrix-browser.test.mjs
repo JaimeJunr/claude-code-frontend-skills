@@ -1,7 +1,10 @@
 // Needs playwright-core (or playwright) and a Chrome: skipped when either is missing.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, execFile } from 'node:child_process';
+import { createServer } from 'node:http';
+import { writeFileSync } from 'node:fs';
+import { promisify } from 'node:util';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -32,7 +35,8 @@ test('shoots every cell, applies data-mode, scales the font and finds the clippe
     const darkFile = readFileSync(join(out, at('phone-portrait-dark-x1').file));
     const lightFile = readFileSync(join(out, at('phone-portrait-light-x1').file));
     assert.notDeepEqual(darkFile, lightFile, 'data-mode must change the render');
-    assert.equal(at('phone-portrait-dark-x1').themeApplied, 'dark');
+    assert.equal(at('phone-portrait-dark-x1').themeRequested, 'dark');
+    assert.equal(at('phone-portrait-dark-x1').themeApplied, 'attribute data-mode=dark');
     const problems = (id) => at(id).problems.map((p) => `${p.state}:${p.kind}`);
     assert.ok(problems('phone-portrait-light-x1').includes('long-text:content-wider-than-box'));
     assert.ok(!problems('phone-portrait-light-x1').some((p) => p.startsWith('fits:')));
@@ -81,4 +85,47 @@ test('--state-root treats one element as the single state of a route (Storybook 
     assert.ok(!cell.problems.some((p) => p.kind === 'no-states-found'));
     assert.ok(cell.problems.some((p) => p.kind === 'content-wider-than-box' && p.state === 'home'));
   } finally { rmSync(out, { recursive: true, force: true }); }
+});
+
+const oneCell = (fixture, extra = []) => {
+  const out = mkdtempSync(join(tmpdir(), 'matrix-test-'));
+  execFileSync('node', [CLI, join(HERE, 'fixtures', fixture), '--out', out, '--viewports', 'phone', '--orientations', 'portrait', '--themes', 'dark', '--scales', '1', ...extra], { encoding: 'utf8', timeout: 60000 });
+  const cell = JSON.parse(readFileSync(join(out, 'report.json'), 'utf8')).cells[0];
+  rmSync(out, { recursive: true, force: true });
+  return cell;
+};
+
+test('a healthy Next.js dev page (portal present, no error) is not an error overlay', { skip }, () => {
+  const cell = oneCell('next-healthy.html');
+  assert.ok(!cell.problems.some((p) => p.kind === 'error-overlay'), JSON.stringify(cell.problems));
+});
+
+test('a Next.js error dialog inside the portal is an error overlay', { skip }, () => {
+  assert.ok(oneCell('next-error.html').problems.some((p) => p.kind === 'error-overlay'));
+});
+
+test('no theme switch: the report says prefers-color-scheme only instead of claiming dark was applied', { skip }, () => {
+  const cell = oneCell('next-healthy.html');
+  assert.equal(cell.themeRequested, 'dark');
+  assert.match(cell.themeApplied, /prefers-color-scheme only/);
+});
+
+test('an app that undoes the theme switch is a problem, not a dark capture', { skip }, () => {
+  const cell = oneCell('theme-fight.html', ['--theme-attr', 'data-mode']);
+  assert.ok(cell.problems.some((p) => p.kind === 'theme-not-applied'), JSON.stringify(cell.problems));
+});
+
+test('a page with a request that never ends is still captured (no wait for permanent network idle)', { skip }, async () => {
+  const hung = [];
+  const server = createServer((req, res) => { hung.push(res); }); // a long poll: the answer never comes
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  const dir = mkdtempSync(join(tmpdir(), 'matrix-sse-'));
+  const page = join(dir, 'sse.html');
+  writeFileSync(page, `<!doctype html><meta charset="utf-8"><div data-matrix-state="ok"><p>live feed</p></div><script>fetch('http://127.0.0.1:${server.address().port}/poll', { mode: 'no-cors' }).catch(() => {});</script>`);
+  try {
+    const started = Date.now();
+    await promisify(execFile)('node', [CLI, page, '--out', dir, '--viewports', 'phone', '--orientations', 'portrait', '--themes', 'light', '--scales', '1', '--idle-timeout', '500'], { timeout: 30000 });
+    assert.ok(Date.now() - started < 25000, 'must not sit out the 45 s navigation timeout');
+    assert.equal(JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')).cells.length, 1);
+  } finally { hung.forEach((r) => r.destroy()); server.close(); rmSync(dir, { recursive: true, force: true }); }
 });

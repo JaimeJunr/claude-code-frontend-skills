@@ -75,9 +75,12 @@ Defaults: themes light and dark; phone 390x844, tablet 834x1194 and desktop
 1440x900; portrait and landscape (desktop only landscape); font scale 1, 1.5
 and 2. That is 30 cells per page. Flags: `--routes /a,/b`, `--storybook
 <base-url>` (shoots every story; `--filter <text>` keeps some), `--viewports`,
-`--orientations`, `--themes`, `--scales`, `--wait <ms>`, `--dpr`, `--strict`
-(exit 1 on any problem). Output: one PNG per route and cell, and
-`report.json`. Time: about 2 s per photo, so 30 cells of 15 routes is
+`--orientations`, `--themes`, `--scales`, `--wait <ms>`, `--idle-timeout <ms>`
+(how long to wait for the network to go quiet after load, 8000; a long poll
+never does), `--dpr`, `--strict` (exit 1 on any problem). Output: one PNG per
+route and cell (the name carries a short hash of the route, so two routes with
+the same slug never overwrite each other), and `report.json`. A Storybook
+hosted below a path (`https://host/storybook`) keeps that path. Time: about 2 s per photo, so 30 cells of 15 routes is
 15 minutes; narrow the first run.
 
 It needs `playwright-core` or `playwright` (the project's, a global one, or
@@ -90,7 +93,11 @@ emulates `prefers-color-scheme`. Find the app's own switch (grep for `dark`,
 `data-theme`, `data-mode`, `next-themes`) and pass it: `--theme-class dark`
 for a class on `<html>`, `--theme-attr data-mode` for an attribute
 (`--theme-attr data-theme=day:night` for other values). Open one dark photo
-first: a dark cell that looks light means the switch was missed.
+first: a dark cell that looks light means the switch was missed. `report.json`
+says what happened per cell: `themeRequested` is what the matrix asked for and
+`themeApplied` is how (`attribute data-mode=dark`, `class dark`, or
+`prefers-color-scheme only (the app may ignore it)`). If the app puts its own
+theme back, the cell gets `theme-not-applied`.
 
 **Font scale, and what it cannot do.** Playwright has no text-size option. The
 Chrome DevTools command `Emulation.setEmulatedOSTextScale` is accepted and
@@ -117,7 +124,8 @@ cells most likely to break, then run the full matrix once when it is clean.
    scroll on purpose and visually hidden text are skipped), `outside-viewport`,
    `horizontal-scroll` (the page), `no-states-found` (the page has no state
    element: often the dev server's error overlay, the entry prints what the page
-   shows), `page-error` and `error-overlay`. An intended ellipsis shows up
+   shows), `page-error`, `error-overlay` (Vite, webpack, or a Next.js error dialog; the
+   Next.js dev indicator alone is not one) and `theme-not-applied`. An intended ellipsis shows up
    too; keep it if it is a decision. A cell with `no-states-found` or an error
    is a broken setup, not a finding about the UI: fix it first.
 2. Open the photos, worst cells first: phone landscape at x2, phone portrait

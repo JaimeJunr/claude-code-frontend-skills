@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>next healthy</title>
+<div data-matrix-state="ok"><p>A healthy Next.js dev page.</p></div>
+<script>
+  // Next.js dev keeps <nextjs-portal> in the DOM for its dev indicator even with no error.
+  const portal = document.createElement('nextjs-portal');
+  document.body.append(portal);
+  portal.attachShadow({ mode: 'open' }).innerHTML = '<div data-nextjs-dev-tools-button></div>';
+</script>

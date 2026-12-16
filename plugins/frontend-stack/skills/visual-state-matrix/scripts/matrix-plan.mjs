@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 // Pure planning for matrix.mjs: which cells to shoot, how to name them, how to switch the theme.
 // No browser here, so the node tests run anywhere.
 
@@ -79,9 +80,11 @@ export function fontPrefs(scale) {
   return { webkit: { webprefs: { default_font_size: Math.round(BASE_FONT_PX * scale), default_fixed_font_size: 13 } } };
 }
 
+// The hash keeps routes that share a slug (/users/new and /users-new) from overwriting each other's photos.
 export function cellFileName(prefix, route, cell) {
   const slug = route === '/' ? 'home' : route.replace(/^\//, '').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '');
-  return `${prefix}-${slug}--${cell.id}.png`;
+  const hash = createHash('sha1').update(route).digest('hex').slice(0, 6);
+  return `${prefix}-${slug}-${hash}--${cell.id}.png`;
 }
 
 export function parseThemeSpec({ themeAttr, themeClass }) {
@@ -108,6 +111,7 @@ export function applyTheme(root, theme, spec) {
   }
 }
 
+// Storybook routes are relative so they keep the base path of a Storybook hosted below an origin path.
 export function storyRoutes(index, filter = '') {
   const source = index.entries || index.stories;
   if (!source) throw new Error(`invalid Storybook index: received keys [${Object.keys(index).join(', ')}], expected entries or stories`);
@@ -115,5 +119,34 @@ export function storyRoutes(index, filter = '') {
   return Object.values(source)
     .filter((e) => (e.type || 'story') === 'story')
     .filter((e) => !needle || `${e.id} ${e.title || e.kind || ''}`.toLowerCase().includes(needle))
-    .map((e) => `/iframe.html?id=${e.id}&viewMode=story`);
+    .map((e) => `iframe.html?id=${e.id}&viewMode=story`);
+}
+
+export function resolveRoute(base, route, relativeToBase) {
+  const root = relativeToBase && !base.endsWith('/') ? `${base}/` : base;
+  return new URL(route, root).href;
+}
+
+// Runs inside the page, after the wait, so it sees what the app did with the switch. It reports how the theme was
+// applied and whether the page still has it; with no switch the only thing applied is the browser's color scheme.
+export function themeCheck(root, theme, spec) {
+  const parts = [];
+  let ok = true;
+  if (spec.attr) {
+    parts.push(`attribute ${spec.attr.name}=${spec.attr[theme]}`);
+    ok = ok && root.getAttribute(spec.attr.name) === spec.attr[theme];
+  }
+  if (spec.className) {
+    parts.push(`class ${spec.className}`);
+    ok = ok && root.classList.contains(spec.className) === (theme === 'dark');
+  }
+  return { applied: parts.length ? parts.join(' + ') : 'prefers-color-scheme only (the app may ignore it)', ok };
+}
+
+// Runs inside the page. <nextjs-portal> stays in the DOM of a healthy Next.js dev page (dev indicator), so only a
+// dialog or toast inside its shadow root counts as an error overlay.
+export function hasErrorOverlay(doc) {
+  if (doc.querySelector('vite-error-overlay, #webpack-dev-server-client-overlay')) return true;
+  const portal = doc.querySelector('nextjs-portal');
+  return Boolean(portal && portal.shadowRoot && portal.shadowRoot.querySelector('[data-nextjs-dialog-overlay], [data-nextjs-dialog], [data-nextjs-toast]'));
 }

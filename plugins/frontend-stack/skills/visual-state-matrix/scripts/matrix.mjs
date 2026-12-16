@@ -5,7 +5,7 @@
 //   node matrix.mjs <url | file.html> [--routes /,/other] [--storybook <base-url>] [--filter <text>]
 //        [--out <dir>] [--name <prefix>] [--viewports phone,tablet,desktop] [--orientations portrait,landscape]
 //        [--themes light,dark] [--scales 1,1.5,2] [--theme-attr data-mode[=light:dark]] [--theme-class dark]
-//        [--state-attr data-matrix-state] [--state-root <css>] [--wait <ms>] [--dpr 1] [--strict] [--check]
+//        [--state-attr data-matrix-state] [--state-root <css>] [--wait <ms>] [--idle-timeout <ms>] [--dpr 1] [--strict] [--check]
 //
 // Writes one PNG per route and cell plus report.json (per cell: root font size, theme applied, and the states whose
 // content is wider than their box or sits outside the viewport). --strict exits 1 when any cell has a problem.
@@ -18,14 +18,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import {
-  cellsFromOptions, groupByLaunch, cellFileName, fontPrefs, parseThemeSpec, applyTheme, storyRoutes, parseList,
+  cellsFromOptions, groupByLaunch, cellFileName, fontPrefs, parseThemeSpec, applyTheme, themeCheck, hasErrorOverlay, resolveRoute, storyRoutes, parseList,
 } from './matrix-plan.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
 const flag = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d; };
 const has = (k) => argv.includes(`--${k}`);
-const VALUED = new Set(['out', 'name', 'routes', 'storybook', 'filter', 'viewports', 'orientations', 'themes', 'scales', 'theme-attr', 'theme-class', 'state-attr', 'state-root', 'wait', 'dpr'].map((k) => `--${k}`));
+const VALUED = new Set(['out', 'name', 'routes', 'storybook', 'filter', 'viewports', 'orientations', 'themes', 'scales', 'theme-attr', 'theme-class', 'state-attr', 'state-root', 'wait', 'idle-timeout', 'dpr'].map((k) => `--${k}`));
 const target = argv.find((a, i) => !a.startsWith('--') && !VALUED.has(argv[i - 1]));
 const fail = (msg, code = 1) => { console.error(`matrix: ${msg}`); process.exit(code); };
 
@@ -84,8 +84,8 @@ function probe(stateAttr, stateRootSelector, routeName) {
   return { rootFontPx: parseFloat(getComputedStyle(de).fontSize), statesFound: stateRoots.length, problems };
 }
 
-const isUrl = /^https?:\/\//i.test(target);
-const urlFor = (route) => (isUrl ? new URL(route, target).href : pathToFileURL(resolve(target)).href);
+const isUrl = /^https?:\/\//i.test(target) || has('storybook');
+const urlFor = (route) => (isUrl ? resolveRoute(has('storybook') ? flag('storybook', target) : target, route, has('storybook')) : pathToFileURL(resolve(target)).href);
 async function resolveRoutes() {
   if (has('storybook')) {
     const base = flag('storybook', '');
@@ -105,6 +105,7 @@ const prefix = flag('name', 'state').replace(/[^\w.-]+/g, '-');
 const stateAttr = flag('state-attr', 'data-matrix-state');
 const stateRoot = flag('state-root', has('storybook') ? '#storybook-root' : '');
 const wait = Number(flag('wait', '400'));
+const idleTimeout = Number(flag('idle-timeout', '8000'));
 const dpr = Number(flag('dpr', '1'));
 const spec = parseThemeSpec({ themeAttr: flag('theme-attr', ''), themeClass: flag('theme-class', '') });
 let cells;
@@ -138,17 +139,21 @@ for (const group of groupByLaunch(cells)) {
         pageErrors = [];
         consoleErrors = [];
         await page.emulateMedia({ colorScheme: cell.theme });
-        await page.goto(urlFor(route), { waitUntil: 'networkidle', timeout: 45000 });
+        // Wait for load, then give the network a bounded time to go quiet: a long poll or stream never will.
+        await page.goto(urlFor(route), { waitUntil: 'load', timeout: 45000 });
+        await page.waitForLoadState('networkidle', { timeout: idleTimeout }).catch(() => {});
         await page.evaluate(`(${applyTheme})(document.documentElement, ${JSON.stringify(cell.theme)}, ${JSON.stringify(spec)})`);
         await page.evaluate(() => document.fonts && document.fonts.ready);
         await page.waitForTimeout(wait);
         const file = cellFileName(prefix, route, cell);
         await page.screenshot({ path: join(out, file), fullPage: true });
+        const theme = await page.evaluate(`(${themeCheck})(document.documentElement, ${JSON.stringify(cell.theme)}, ${JSON.stringify(spec)})`);
         const { rootFontPx, statesFound, problems } = await page.evaluate(`(${probe})(${JSON.stringify(stateAttr)}, ${JSON.stringify(stateRoot)}, ${JSON.stringify(routeName(route))})`);
         for (const detail of pageErrors.slice(0, 3)) problems.push({ state: '(page)', kind: 'page-error', detail });
-        const overlay = await page.evaluate(() => Boolean(document.querySelector('vite-error-overlay, #webpack-dev-server-client-overlay, nextjs-portal')));
+        const overlay = await page.evaluate(`(${hasErrorOverlay})(document)`);
+        if (!theme.ok) problems.push({ state: '(page)', kind: 'theme-not-applied', detail: `after ${wait} ms the page no longer has ${theme.applied}; the app puts its own theme back` });
         if (overlay) problems.push({ state: '(page)', kind: 'error-overlay', detail: 'the dev server shows its error overlay' });
-        report.cells.push({ id: cell.id, route, file, viewport: { width: cell.width, height: cell.height }, fontScale: cell.fontScale, theme: cell.theme, themeApplied: spec.attr || spec.className ? cell.theme : `${cell.theme} (prefers-color-scheme only)`, rootFontPx, statesFound, problems, consoleErrors: consoleErrors.slice(0, 5) });
+        report.cells.push({ id: cell.id, route, file, viewport: { width: cell.width, height: cell.height }, fontScale: cell.fontScale, theme: cell.theme, themeRequested: cell.theme, themeApplied: theme.applied, rootFontPx, statesFound, problems, consoleErrors: consoleErrors.slice(0, 5) });
       }
     }
   } finally { await context.close(); rmSync(profile, { recursive: true, force: true }); }
