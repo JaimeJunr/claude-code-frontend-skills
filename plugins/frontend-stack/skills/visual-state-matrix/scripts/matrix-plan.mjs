@@ -1,0 +1,119 @@
+// Pure planning for matrix.mjs: which cells to shoot, how to name them, how to switch the theme.
+// No browser here, so the node tests run anywhere.
+
+// Portrait sizes. Landscape swaps them. Desktop is landscape by nature.
+export const VIEWPORTS = {
+  phone: { width: 390, height: 844, mobile: true },
+  tablet: { width: 834, height: 1194, mobile: true },
+  desktop: { width: 1440, height: 900, mobile: false },
+};
+export const THEMES = ['light', 'dark'];
+export const SCALE_RANGE = [0.5, 3];
+const BASE_FONT_PX = 16;
+
+export function parseList(text, convert = String, fallback = []) {
+  if (text === undefined || text === null || text === '') return fallback;
+  return String(text).split(',').map((s) => s.trim()).filter(Boolean).map(convert);
+}
+
+// Raw CLI strings in, cells out; an empty string keeps the default for that axis.
+export function cellsFromOptions({ viewports = '', orientations = '', themes = '', scales = '' }) {
+  const list = (text, convert) => { const items = parseList(text, convert, null); return items === null ? undefined : items; };
+  return planCells({
+    viewports: list(viewports, String), orientations: list(orientations, String), themes: list(themes, String), scales: list(scales, Number),
+  });
+}
+
+const scaleLabel = (scale) => `x${scale}`;
+
+function check(values, allowed, what) {
+  for (const v of values) {
+    if (!allowed.includes(v)) throw new Error(`invalid ${what}: received ${JSON.stringify(v)}, expected one of ${allowed.join(', ')}`);
+  }
+}
+
+export function planCells({
+  viewports = Object.keys(VIEWPORTS), orientations = ['portrait', 'landscape'], themes = THEMES, scales = [1, 1.5, 2],
+}) {
+  check(viewports, Object.keys(VIEWPORTS), 'viewport');
+  check(orientations, ['portrait', 'landscape'], 'orientation');
+  check(themes, THEMES, 'theme');
+  for (const s of scales) {
+    if (!(s >= SCALE_RANGE[0] && s <= SCALE_RANGE[1])) throw new Error(`invalid font scale: received ${s}, expected a number between ${SCALE_RANGE[0]} and ${SCALE_RANGE[1]}`);
+  }
+  const cells = [];
+  for (const viewport of viewports) {
+    const base = VIEWPORTS[viewport];
+    for (const orientation of orientations) {
+      if (!base.mobile && orientation === 'portrait') continue;
+      const swap = base.mobile && orientation === 'landscape';
+      for (const theme of themes) {
+        for (const fontScale of scales) {
+          cells.push({
+            id: `${viewport}-${orientation}-${theme}-${scaleLabel(fontScale)}`,
+            viewport, orientation, theme, fontScale, mobile: base.mobile,
+            width: swap ? base.height : base.width, height: swap ? base.width : base.height,
+          });
+        }
+      }
+    }
+  }
+  return cells;
+}
+
+// The font scale is a browser profile preference, so one browser launch serves every theme of one
+// (font scale, viewport, orientation).
+export function groupByLaunch(cells) {
+  const groups = new Map();
+  for (const cell of cells) {
+    const key = `${cell.fontScale}|${cell.viewport}|${cell.orientation}`;
+    if (!groups.has(key)) groups.set(key, { fontScale: cell.fontScale, viewport: cell.viewport, orientation: cell.orientation, cells: [] });
+    groups.get(key).cells.push(cell);
+  }
+  return [...groups.values()];
+}
+
+// Chrome has no scale API that works (Emulation.setEmulatedOSTextScale is accepted and changes nothing).
+// The browser's own "default font size" setting does scale rem and em text, like a user who raised it.
+export function fontPrefs(scale) {
+  return { webkit: { webprefs: { default_font_size: Math.round(BASE_FONT_PX * scale), default_fixed_font_size: 13 } } };
+}
+
+export function cellFileName(prefix, route, cell) {
+  const slug = route === '/' ? 'home' : route.replace(/^\//, '').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '');
+  return `${prefix}-${slug}--${cell.id}.png`;
+}
+
+export function parseThemeSpec({ themeAttr, themeClass }) {
+  let attr = null;
+  if (themeAttr) {
+    const [name, values] = String(themeAttr).split('=');
+    let [light, dark] = ['light', 'dark'];
+    if (values !== undefined) {
+      const pair = values.split(':');
+      if (pair.length !== 2 || !pair[0] || !pair[1]) throw new Error(`invalid --theme-attr: received "${themeAttr}", expected name or name=light:dark`);
+      [light, dark] = pair;
+    }
+    attr = { name, light, dark };
+  }
+  return { attr, className: themeClass || null };
+}
+
+// Runs inside the page (page.evaluate), so it must not close over anything.
+export function applyTheme(root, theme, spec) {
+  if (spec.attr) root.setAttribute(spec.attr.name, spec.attr[theme]);
+  if (spec.className) {
+    if (theme === 'dark') root.classList.add(spec.className);
+    else root.classList.remove(spec.className);
+  }
+}
+
+export function storyRoutes(index, filter = '') {
+  const source = index.entries || index.stories;
+  if (!source) throw new Error(`invalid Storybook index: received keys [${Object.keys(index).join(', ')}], expected entries or stories`);
+  const needle = filter.toLowerCase();
+  return Object.values(source)
+    .filter((e) => (e.type || 'story') === 'story')
+    .filter((e) => !needle || `${e.id} ${e.title || e.kind || ''}`.toLowerCase().includes(needle))
+    .map((e) => `/iframe.html?id=${e.id}&viewMode=story`);
+}
