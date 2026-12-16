@@ -281,3 +281,19 @@ the stack applies. Rulings follow the precedence ladder in `../SKILL.md`.
   A page Hallmark led replaces that screenshot gate with Hallmark's
   `sloplint --render` and fresh-context finish review (its own Step 7), plus
   Impeccable `audit` for accessibility. Do not run both finish reviewers.
+
+## Which screenshot tool
+
+- **hallmark** `capture.mjs` (routes x two sizes, `--dark`, `--scale`), **taste**
+  `shoot.mjs` (full page with section tiles), **impeccable** `shot` and the
+  `ui-reviewer` gate (1440 and 390 px) all take pictures; none covers landscape,
+  font scale or states.
+- **frontend-stack** `visual-state-matrix` shoots a page that shows every state
+  in light and dark, three widths, both orientations and three font scales.
+- **Ruling:** the tool that belongs to the lead skill serves its own loop
+  (Hallmark's capture for a Hallmark page, Taste's shoot for a Taste page). For
+  a screen or component with more than one state, or when the request names dark
+  mode, landscape, large text or "all states", the matrix runs as the Review
+  evidence, and the lead's inspector is not run on the same pictures twice.
+  A dark cell that is not dark (the app switches by class or `data-mode`, not
+  by `prefers-color-scheme`) is a setup error, not a pass: pass the app's switch.

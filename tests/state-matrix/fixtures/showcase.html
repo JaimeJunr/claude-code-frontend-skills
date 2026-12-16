@@ -1,0 +1,24 @@
+<!doctype html>
+<html data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; font: 1rem/1.4 sans-serif; background: #fff; color: #111; }
+  [data-mode="dark"] body { background: #111; color: #eee; }
+  section { padding: 12px; border-bottom: 1px solid #888; }
+  /* the defect the matrix must find: a fixed 300px box with no wrap */
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .scroller { overflow-x: auto; width: 100%; }
+  .scroller table { width: 900px; }
+  .broken { width: 300px; overflow: hidden; white-space: nowrap; }
+</style>
+</head>
+<body>
+  <section data-matrix-state="empty"><p>No items yet.</p></section>
+  <section data-matrix-state="fits"><p>Short label</p></section>
+  <section data-matrix-state="long-text"><p class="broken">A long title that does not fit in three hundred pixels at a large font size</p></section>
+  <section data-matrix-state="scrolling-table"><div class="scroller"><table><tr><td>wide table that scrolls on purpose</td></tr></table></div></section>
+  <section data-matrix-state="hidden-label"><button>Save<span class="sr-only">the whole document now and close the dialog</span></button></section>
+</body>
+</html>

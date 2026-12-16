@@ -1,8 +1,8 @@
 {
-  "fingerprint": "64cfc5891cf51ef2fdeba7a80da30428a931799eccda97ac34f9d4fe007490aa",
+  "fingerprint": "f1378798fc97dce278e0bdb8ec4fed69da4572d6514a7afde378ae8ca5e1ce50",
   "model": "sonnet",
-  "claude_code": "2.1.323",
-  "measured": "2026-11-25",
+  "claude_code": "2.1.339",
+  "measured": "2026-12-16",
   "hits": {
     "refs-landing": [
       true,

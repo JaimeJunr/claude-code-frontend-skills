@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>next error</title>
+<div data-matrix-state="ok"><p>A page behind the error dialog.</p></div>
+<script>
+  const portal = document.createElement('nextjs-portal');
+  document.body.append(portal);
+  portal.attachShadow({ mode: 'open' }).innerHTML = '<div data-nextjs-dialog-overlay><div data-nextjs-dialog>boom</div></div>';
+</script>

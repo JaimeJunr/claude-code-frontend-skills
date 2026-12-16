@@ -166,6 +166,7 @@ fixed visual choices. Presets finish a direction; they never generate it.
 | Review a page, component or PR diff | `frontend-stack:ui-reviewer` agent | - |
 | Set up design context for a repo | `impeccable:impeccable` (`init`, then `document`) | - |
 | Polish before shipping | `impeccable:impeccable` (`polish`) | `emil-design-eng:review-animations` for interaction details |
+| Prove a screen or component in all its states (empty, loading, error, long text) and display settings (dark, phone, tablet, landscape, large font) with screenshots | `frontend-stack:visual-state-matrix` | `impeccable:impeccable` (`harden`, `adapt`) for what to fix |
 | Accessibility, performance, responsive checks | `impeccable:impeccable` (`audit`, `optimize`, `adapt`) | - |
 | Too loud, or too bland | `impeccable:impeccable` (`quieter` / `bolder`) | - |
 | Only typography / only color / only layout | `impeccable:impeccable` (`typeset` / `colorize` / `layout`) | `ui-ux-pro-max:ui-ux-pro-max` for font pairings or palettes |
@@ -276,7 +277,8 @@ skill contradicts the lead.
 For anything user-facing, end with a review pass before calling it done:
 
 1. Capture and open desktop + mobile screenshots with the session's available
-   browser/screenshot tool. Compare the render with the reference board and
+   browser/screenshot tool. A screen or component with several states gets
+   `frontend-stack:visual-state-matrix` instead of this two-size capture. Compare the render with the reference board and
    chosen concept devices. Without tooling, report the missing visual evidence;
    do not claim the screenshot gate passed.
 2. `impeccable:impeccable` `audit` (or delegate to the `ui-reviewer` agent).
