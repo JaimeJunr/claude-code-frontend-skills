@@ -43,9 +43,22 @@ two runs give the same picture.
   script reads the story list from the running Storybook (step 3), so there is
   nothing else to build.
 - **No Storybook:** one route (`/__states`, a dev-only page, or a static
-  `states.html`) with one element per state: `<section data-state="empty">`.
+  `states.html`) with one element per state: `<section data-matrix-state="empty">`.
   Keep it out of production builds and out of the sitemap. The script reads the
-  `data-state` attribute (`--state-attr` renames it).
+  `data-matrix-state` attribute (`--state-attr` renames it). Not `data-state`:
+  Radix and shadcn put `data-state="open|closed|checked"` on their parts, and
+  every one of them would count as a state.
+- **One state per URL** (several routes, or an app that renders a screen per
+  `?state=`): `--state-root "<css>"` takes that element as the state when the
+  attribute is absent. `--storybook` sets it to `#storybook-root`.
+- **The screen sits behind a login or a backend** (Connect's `/rotinas`, a
+  dashboard): do not shoot the real app. Add a throwaway preview entry that
+  mounts the real page component, replaces the auth module with a fixed admin
+  (a bundler alias), replaces the service functions with fixtures per state
+  (full, empty, never-resolving for loading, rejecting for error, long text),
+  and answers any other request with an empty array. Keep it untracked or in a
+  scratch worktree, and delete it after. The shell around the page (sidebar,
+  header) is then missing: say so in the report.
 
 If a state needs a click or a typed value to appear, make the showcase render
 it already open or filled. The matrix shoots pages, it does not drive them. To
@@ -64,7 +77,8 @@ and 2. That is 30 cells per page. Flags: `--routes /a,/b`, `--storybook
 <base-url>` (shoots every story; `--filter <text>` keeps some), `--viewports`,
 `--orientations`, `--themes`, `--scales`, `--wait <ms>`, `--dpr`, `--strict`
 (exit 1 on any problem). Output: one PNG per route and cell, and
-`report.json`.
+`report.json`. Time: about 2 s per photo, so 30 cells of 15 routes is
+15 minutes; narrow the first run.
 
 It needs `playwright-core` or `playwright` (the project's, a global one, or
 `MATRIX_PLAYWRIGHT=<dir holding node_modules>`) and Chrome (`CHROME_PATH`).
@@ -97,10 +111,15 @@ cells most likely to break, then run the full matrix once when it is clean.
 
 ## 4. Look, fix, shoot again
 
-1. Read `report.json`. Each `problems` entry names the state, the element and
-   the numbers: content wider than its box, a box outside the viewport, page
-   scrolling sideways. An intended ellipsis shows up too; keep it if it is a
-   decision, not an accident.
+1. Read `report.json`, grouped by state and kind, not line by line (one
+   defect repeats in every cell and every state). A `problems` entry is one of:
+   `content-wider-than-box` (an element holds more than its box shows; boxes that
+   scroll on purpose and visually hidden text are skipped), `outside-viewport`,
+   `horizontal-scroll` (the page), `no-states-found` (the page has no state
+   element: often the dev server's error overlay, the entry prints what the page
+   shows), `page-error` and `error-overlay`. An intended ellipsis shows up
+   too; keep it if it is a decision. A cell with `no-states-found` or an error
+   is a broken setup, not a finding about the UI: fix it first.
 2. Open the photos, worst cells first: phone landscape at x2, phone portrait
    at x2 in dark, tablet landscape. Then one cell per viewport. The script
    finds overflow, not ugliness, so look for: text clipped or touching an edge,

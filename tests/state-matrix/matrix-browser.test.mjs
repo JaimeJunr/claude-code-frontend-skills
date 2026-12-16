@@ -37,6 +37,8 @@ test('shoots every cell, applies data-mode, scales the font and finds the clippe
     assert.ok(problems('phone-portrait-light-x1').includes('long-text:content-wider-than-box'));
     assert.ok(!problems('phone-portrait-light-x1').some((p) => p.startsWith('fits:')));
     assert.ok(!problems('phone-portrait-light-x1').some((p) => p.startsWith('empty:')));
+    assert.ok(!problems('phone-portrait-light-x1').some((p) => p.startsWith('scrolling-table:')), 'a scroll container is a decision, not a defect');
+    assert.ok(!problems('phone-portrait-light-x1').some((p) => p.startsWith('hidden-label:')), 'visually hidden text is not clipped content');
   } finally { rmSync(out, { recursive: true, force: true }); }
 });
 
@@ -45,5 +47,38 @@ test('--strict exits 1 when a problem is found', { skip }, () => {
   try {
     assert.throws(() => execFileSync('node', [CLI, FIXTURE, '--out', out, '--viewports', 'phone', '--orientations', 'portrait', '--themes', 'light', '--scales', '1', '--strict'], { stdio: 'pipe' }), (e) => e.status === 1);
     assert.ok(existsSync(join(out, 'report.json')));
+  } finally { rmSync(out, { recursive: true, force: true }); }
+});
+
+function runOne(fixture) {
+  const out = mkdtempSync(join(tmpdir(), 'matrix-test-'));
+  execFileSync('node', [CLI, join(HERE, 'fixtures', fixture), '--out', out, '--viewports', 'phone', '--orientations', 'portrait', '--themes', 'light', '--scales', '1'], { encoding: 'utf8', timeout: 60000 });
+  const report = JSON.parse(readFileSync(join(out, 'report.json'), 'utf8'));
+  rmSync(out, { recursive: true, force: true });
+  return report.cells[0];
+}
+
+test('a page with no state element is a problem, not a pass (an error overlay has none)', { skip }, () => {
+  const cell = runOne('no-states.html');
+  assert.equal(cell.statesFound, 0);
+  const found = cell.problems.find((p) => p.kind === 'no-states-found');
+  assert.ok(found, 'no-states-found expected');
+  assert.match(found.detail, /Failed to resolve import/, 'shows what the page printed instead');
+});
+
+test('an uncaught error in the page is a problem', { skip }, () => {
+  const cell = runOne('crash.html');
+  assert.equal(cell.statesFound, 1);
+  assert.ok(cell.problems.some((p) => p.kind === 'page-error' && /boom from the page/.test(p.detail)));
+});
+
+test('--state-root treats one element as the single state of a route (Storybook stories)', { skip }, () => {
+  const out = mkdtempSync(join(tmpdir(), 'matrix-test-'));
+  try {
+    execFileSync('node', [CLI, join(HERE, 'fixtures/story.html'), '--out', out, '--viewports', 'phone', '--orientations', 'portrait', '--themes', 'light', '--scales', '1', '--state-root', '#storybook-root'], { encoding: 'utf8', timeout: 60000 });
+    const cell = JSON.parse(readFileSync(join(out, 'report.json'), 'utf8')).cells[0];
+    assert.equal(cell.statesFound, 1);
+    assert.ok(!cell.problems.some((p) => p.kind === 'no-states-found'));
+    assert.ok(cell.problems.some((p) => p.kind === 'content-wider-than-box' && p.state === 'home'));
   } finally { rmSync(out, { recursive: true, force: true }); }
 });

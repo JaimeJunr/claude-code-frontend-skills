@@ -5,7 +5,7 @@
 //   node matrix.mjs <url | file.html> [--routes /,/other] [--storybook <base-url>] [--filter <text>]
 //        [--out <dir>] [--name <prefix>] [--viewports phone,tablet,desktop] [--orientations portrait,landscape]
 //        [--themes light,dark] [--scales 1,1.5,2] [--theme-attr data-mode[=light:dark]] [--theme-class dark]
-//        [--state-attr data-state] [--wait <ms>] [--dpr 1] [--strict] [--check]
+//        [--state-attr data-matrix-state] [--state-root <css>] [--wait <ms>] [--dpr 1] [--strict] [--check]
 //
 // Writes one PNG per route and cell plus report.json (per cell: root font size, theme applied, and the states whose
 // content is wider than their box or sits outside the viewport). --strict exits 1 when any cell has a problem.
@@ -25,7 +25,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
 const flag = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d; };
 const has = (k) => argv.includes(`--${k}`);
-const VALUED = new Set(['out', 'name', 'routes', 'storybook', 'filter', 'viewports', 'orientations', 'themes', 'scales', 'theme-attr', 'theme-class', 'state-attr', 'wait', 'dpr'].map((k) => `--${k}`));
+const VALUED = new Set(['out', 'name', 'routes', 'storybook', 'filter', 'viewports', 'orientations', 'themes', 'scales', 'theme-attr', 'theme-class', 'state-attr', 'state-root', 'wait', 'dpr'].map((k) => `--${k}`));
 const target = argv.find((a, i) => !a.startsWith('--') && !VALUED.has(argv[i - 1]));
 const fail = (msg, code = 1) => { console.error(`matrix: ${msg}`); process.exit(code); };
 
@@ -56,15 +56,24 @@ if (has('check')) { console.log(`ok: playwright engine and ${chrome}`); process.
 if (!target) fail('usage: node matrix.mjs <url | file.html> [options]; see the header of this file', 2);
 
 // Runs in the page. Reports the root font size and, per state element, any element inside it whose content is wider
-// than its box (clipped or scrolling; an intended ellipsis shows up too, so judge it by eye) or that sits outside the viewport.
-function probe(stateAttr) {
+// than its box and not meant to scroll (clipped or spilling; an intended ellipsis shows up too, so judge it by eye) or that sits outside the viewport.
+function probe(stateAttr, stateRootSelector, routeName) {
   const de = document.documentElement;
   const problems = [];
+  let stateRoots = [...document.querySelectorAll(`[${stateAttr}]`)];
+  const single = !stateRoots.length && stateRootSelector ? document.querySelector(stateRootSelector) : null;
+  if (single) stateRoots = [single];
+  if (!stateRoots.length) {
+    const said = (document.body ? document.body.innerText : '').trim().replace(/\s+/g, ' ').slice(0, 160);
+    problems.push({ state: '(page)', kind: 'no-states-found', detail: `no [${stateAttr}] element${stateRootSelector ? ` and no ${stateRootSelector}` : ''}; the page shows: "${said}"` });
+  }
   const name = (el) => el.tagName.toLowerCase() + (el.classList.length ? `.${[...el.classList].slice(0, 2).join('.')}` : '');
-  for (const root of document.querySelectorAll(`[${stateAttr}]`)) {
-    const state = root.getAttribute(stateAttr);
+  for (const root of stateRoots) {
+    const state = root.getAttribute(stateAttr) || routeName;
     for (const el of [root, ...root.querySelectorAll('*')]) {
-      if (el.clientWidth > 0 && el.scrollWidth - el.clientWidth > 1) {
+      // Not a defect: a box of 1px or less (visually hidden text) and a container that scrolls on purpose.
+      const scrolls = ['auto', 'scroll'].includes(getComputedStyle(el).overflowX);
+      if (el.clientWidth > 2 && !scrolls && el.scrollWidth - el.clientWidth > 1) {
         problems.push({ state, kind: 'content-wider-than-box', detail: `${name(el)}: ${el.scrollWidth}px of content in ${el.clientWidth}px` });
       }
     }
@@ -72,7 +81,7 @@ function probe(stateAttr) {
     if (r.right > de.clientWidth + 1 || r.left < -1) problems.push({ state, kind: 'outside-viewport', detail: `box ${Math.round(r.left)}..${Math.round(r.right)} in ${de.clientWidth}px` });
   }
   if (de.scrollWidth - de.clientWidth > 1) problems.push({ state: '(page)', kind: 'horizontal-scroll', detail: `${de.scrollWidth}px in ${de.clientWidth}px` });
-  return { rootFontPx: parseFloat(getComputedStyle(de).fontSize), problems };
+  return { rootFontPx: parseFloat(getComputedStyle(de).fontSize), statesFound: stateRoots.length, problems };
 }
 
 const isUrl = /^https?:\/\//i.test(target);
@@ -89,9 +98,12 @@ async function resolveRoutes() {
   return isUrl ? parseList(flag('routes', '/'), String, ['/']) : ['/'];
 }
 
+// A route's name for a one-state page: the Storybook story id when there is one, else the route.
+const routeName = (route) => new URL(route, 'http://x').searchParams.get('id') || route.replace(/^\//, '') || 'home';
 const out = resolve(flag('out', 'state-matrix'));
 const prefix = flag('name', 'state').replace(/[^\w.-]+/g, '-');
-const stateAttr = flag('state-attr', 'data-state');
+const stateAttr = flag('state-attr', 'data-matrix-state');
+const stateRoot = flag('state-root', has('storybook') ? '#storybook-root' : '');
 const wait = Number(flag('wait', '400'));
 const dpr = Number(flag('dpr', '1'));
 const spec = parseThemeSpec({ themeAttr: flag('theme-attr', ''), themeClass: flag('theme-class', '') });
@@ -117,8 +129,14 @@ for (const group of groupByLaunch(cells)) {
   });
   try {
     const page = context.pages()[0] || await context.newPage();
+    let pageErrors = [];
+    let consoleErrors = [];
+    page.on('pageerror', (e) => pageErrors.push(String(e.message || e).slice(0, 200)));
+    page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 200)); });
     for (const route of routes) {
       for (const cell of group.cells) {
+        pageErrors = [];
+        consoleErrors = [];
         await page.emulateMedia({ colorScheme: cell.theme });
         await page.goto(urlFor(route), { waitUntil: 'networkidle', timeout: 45000 });
         await page.evaluate(`(${applyTheme})(document.documentElement, ${JSON.stringify(cell.theme)}, ${JSON.stringify(spec)})`);
@@ -126,8 +144,11 @@ for (const group of groupByLaunch(cells)) {
         await page.waitForTimeout(wait);
         const file = cellFileName(prefix, route, cell);
         await page.screenshot({ path: join(out, file), fullPage: true });
-        const { rootFontPx, problems } = await page.evaluate(`(${probe})(${JSON.stringify(stateAttr)})`);
-        report.cells.push({ id: cell.id, route, file, viewport: { width: cell.width, height: cell.height }, fontScale: cell.fontScale, theme: cell.theme, themeApplied: cell.theme, rootFontPx, problems });
+        const { rootFontPx, statesFound, problems } = await page.evaluate(`(${probe})(${JSON.stringify(stateAttr)}, ${JSON.stringify(stateRoot)}, ${JSON.stringify(routeName(route))})`);
+        for (const detail of pageErrors.slice(0, 3)) problems.push({ state: '(page)', kind: 'page-error', detail });
+        const overlay = await page.evaluate(() => Boolean(document.querySelector('vite-error-overlay, #webpack-dev-server-client-overlay, nextjs-portal')));
+        if (overlay) problems.push({ state: '(page)', kind: 'error-overlay', detail: 'the dev server shows its error overlay' });
+        report.cells.push({ id: cell.id, route, file, viewport: { width: cell.width, height: cell.height }, fontScale: cell.fontScale, theme: cell.theme, themeApplied: spec.attr || spec.className ? cell.theme : `${cell.theme} (prefers-color-scheme only)`, rootFontPx, statesFound, problems, consoleErrors: consoleErrors.slice(0, 5) });
       }
     }
   } finally { await context.close(); rmSync(profile, { recursive: true, force: true }); }
