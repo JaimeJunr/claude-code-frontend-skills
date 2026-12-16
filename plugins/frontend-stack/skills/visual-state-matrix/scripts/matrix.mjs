@@ -72,9 +72,15 @@ function probe(stateAttr, stateRootSelector, routeName) {
     const state = root.getAttribute(stateAttr) || routeName;
     for (const el of [root, ...root.querySelectorAll('*')]) {
       // Not a defect: a box of 1px or less (visually hidden text) and a container that scrolls on purpose.
-      const scrolls = ['auto', 'scroll'].includes(getComputedStyle(el).overflowX);
+      const style = getComputedStyle(el);
+      const scrolls = ['auto', 'scroll'].includes(style.overflowX);
       if (el.clientWidth > 2 && !scrolls && el.scrollWidth - el.clientWidth > 1) {
         problems.push({ state, kind: 'content-wider-than-box', detail: `${name(el)}: ${el.scrollWidth}px of content in ${el.clientWidth}px` });
+      }
+      // A fixed element does not widen the document, so the page scroll check never sees it leave the screen.
+      if (el !== root && style.position === 'fixed') {
+        const f = el.getBoundingClientRect();
+        if (f.width > 2 && (f.right > de.clientWidth + 1 || f.left < -1)) problems.push({ state, kind: 'outside-viewport', detail: `${name(el)} (fixed) box ${Math.round(f.left)}..${Math.round(f.right)} in ${de.clientWidth}px` });
       }
     }
     const r = root.getBoundingClientRect();
@@ -106,6 +112,7 @@ const stateAttr = flag('state-attr', 'data-matrix-state');
 const stateRoot = flag('state-root', has('storybook') ? '#storybook-root' : '');
 const wait = Number(flag('wait', '400'));
 const idleTimeout = Number(flag('idle-timeout', '8000'));
+if (!Number.isFinite(idleTimeout) || idleTimeout < 0) fail(`invalid --idle-timeout: received "${flag('idle-timeout', '')}", expected a number of milliseconds (0 skips the wait)`, 2);
 const dpr = Number(flag('dpr', '1'));
 const spec = parseThemeSpec({ themeAttr: flag('theme-attr', ''), themeClass: flag('theme-class', '') });
 let cells;
@@ -141,7 +148,8 @@ for (const group of groupByLaunch(cells)) {
         await page.emulateMedia({ colorScheme: cell.theme });
         // Wait for load, then give the network a bounded time to go quiet: a long poll or stream never will.
         await page.goto(urlFor(route), { waitUntil: 'load', timeout: 45000 });
-        await page.waitForLoadState('networkidle', { timeout: idleTimeout }).catch(() => {});
+        // Playwright reads timeout 0 as no limit, so 0 has to skip the wait, not pass through.
+        if (idleTimeout > 0) await page.waitForLoadState('networkidle', { timeout: idleTimeout }).catch(() => {});
         await page.evaluate(`(${applyTheme})(document.documentElement, ${JSON.stringify(cell.theme)}, ${JSON.stringify(spec)})`);
         await page.evaluate(() => document.fonts && document.fonts.ready);
         await page.waitForTimeout(wait);

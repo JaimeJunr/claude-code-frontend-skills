@@ -77,7 +77,7 @@ and 2. That is 30 cells per page. Flags: `--routes /a,/b`, `--storybook
 <base-url>` (shoots every story; `--filter <text>` keeps some), `--viewports`,
 `--orientations`, `--themes`, `--scales`, `--wait <ms>`, `--idle-timeout <ms>`
 (how long to wait for the network to go quiet after load, 8000; a long poll
-never does), `--dpr`, `--strict` (exit 1 on any problem). Output: one PNG per
+never does; 0 skips the wait), `--dpr`, `--strict` (exit 1 on any problem). Output: one PNG per
 route and cell (the name carries a short hash of the route, so two routes with
 the same slug never overwrite each other), and `report.json`. A Storybook
 hosted below a path (`https://host/storybook`) keeps that path. Time: about 2 s per photo, so 30 cells of 15 routes is
@@ -121,8 +121,8 @@ cells most likely to break, then run the full matrix once when it is clean.
 1. Read `report.json`, grouped by state and kind, not line by line (one
    defect repeats in every cell and every state). A `problems` entry is one of:
    `content-wider-than-box` (an element holds more than its box shows; boxes that
-   scroll on purpose and visually hidden text are skipped), `outside-viewport`,
-   `horizontal-scroll` (the page), `no-states-found` (the page has no state
+   scroll on purpose and visually hidden text are skipped), `outside-viewport` (a state, or a
+   fixed-position child of it, past the screen edge), `horizontal-scroll` (the page), `no-states-found` (the page has no state
    element: often the dev server's error overlay, the entry prints what the page
    shows), `page-error`, `error-overlay` (Vite, webpack, or a Next.js error dialog; the
    Next.js dev indicator alone is not one) and `theme-not-applied`. An intended ellipsis shows up

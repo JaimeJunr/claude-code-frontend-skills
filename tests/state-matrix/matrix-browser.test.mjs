@@ -129,3 +129,30 @@ test('a page with a request that never ends is still captured (no wait for perma
     assert.equal(JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')).cells.length, 1);
   } finally { hung.forEach((r) => r.destroy()); server.close(); rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('a fixed-position child that leaves the screen is outside-viewport even when its state fits', { skip }, () => {
+  const cell = oneCell('fixed-overflow.html');
+  assert.ok(cell.problems.some((p) => p.kind === 'outside-viewport' && p.state === 'fixed-child'), JSON.stringify(cell.problems));
+});
+
+test('a fixed-position child inside the screen is not a problem', { skip }, () => {
+  assert.deepEqual(oneCell('fixed-inside.html').problems, []);
+});
+
+test('--idle-timeout 0 skips the idle wait instead of waiting forever', { skip }, async () => {
+  const hung = [];
+  const server = createServer((req, res) => { hung.push(res); });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  const dir = mkdtempSync(join(tmpdir(), 'matrix-zero-'));
+  const page = join(dir, 'poll.html');
+  writeFileSync(page, `<!doctype html><meta charset="utf-8"><div data-matrix-state="ok"><p>live</p></div><script>fetch('http://127.0.0.1:${server.address().port}/poll', { mode: 'no-cors' }).catch(() => {});</script>`);
+  try {
+    await promisify(execFile)('node', [CLI, page, '--out', dir, '--viewports', 'phone', '--orientations', 'portrait', '--themes', 'light', '--scales', '1', '--idle-timeout', '0'], { timeout: 30000 });
+    assert.equal(JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')).cells.length, 1);
+  } finally { hung.forEach((r) => r.destroy()); server.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('--idle-timeout rejects a value that is not a number of milliseconds', { skip }, () => {
+  assert.throws(() => execFileSync('node', [CLI, join(HERE, 'fixtures/showcase.html'), '--idle-timeout', 'soon'], { stdio: 'pipe' }),
+    (e) => e.status === 2 && /received "soon".*milliseconds/.test(String(e.stderr)));
+});

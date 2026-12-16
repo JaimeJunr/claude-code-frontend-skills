@@ -63,6 +63,15 @@ test('cellFileName keeps routes that share a slug apart (no silent overwrite)', 
   assert.equal(cellFileName('x', '/a?x=1', cell) === cellFileName('x', '/a?x=2', cell), false, 'query strings differ too');
 });
 
+test('cellFileName caps a long route and keeps the hash, so a long query cannot break the filesystem', () => {
+  const [cell] = planCells({ themes: ['light'], scales: [1], viewports: ['phone'], orientations: ['portrait'] });
+  const long = `/search?q=${'a'.repeat(400)}`;
+  const a = cellFileName('x', `${long}1`, cell);
+  const b = cellFileName('x', `${long}2`, cell);
+  assert.ok(Buffer.byteLength(a) < 150, `name is ${Buffer.byteLength(a)} bytes`);
+  assert.notEqual(a, b, 'routes that differ only after the cut stay apart');
+});
+
 test('parseThemeSpec reads class and attribute switches', () => {
   assert.deepEqual(parseThemeSpec({}), { attr: null, className: null });
   assert.deepEqual(parseThemeSpec({ themeAttr: 'data-mode' }), { attr: { name: 'data-mode', light: 'light', dark: 'dark' }, className: null });

@@ -80,9 +80,10 @@ export function fontPrefs(scale) {
   return { webkit: { webprefs: { default_font_size: Math.round(BASE_FONT_PX * scale), default_fixed_font_size: 13 } } };
 }
 
-// The hash keeps routes that share a slug (/users/new and /users-new) from overwriting each other's photos.
+// The hash keeps routes that share a slug (/users/new and /users-new) from overwriting each other's photos; the slug is
+// capped so a long query string cannot push the name past a filesystem's 255-byte limit.
 export function cellFileName(prefix, route, cell) {
-  const slug = route === '/' ? 'home' : route.replace(/^\//, '').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '');
+  const slug = route === '/' ? 'home' : route.replace(/^\//, '').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').slice(0, 60).replace(/-$/, '');
   const hash = createHash('sha1').update(route).digest('hex').slice(0, 6);
   return `${prefix}-${slug}-${hash}--${cell.id}.png`;
 }
