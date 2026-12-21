@@ -2,38 +2,38 @@
   "anthropic": {
     "repo": "anthropics/skills",
     "ref": "main",
-    "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
-    "synced_at": "2026-11-16"
+    "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+    "synced_at": "2026-12-21"
   },
   "anthropic-design": {
     "repo": "anthropics/knowledge-work-plugins",
     "ref": "main",
-    "commit": "2baf6d1eded3cd7aeff0b5c5918601a5799189b4",
-    "synced_at": "2026-11-23"
+    "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+    "synced_at": "2026-12-21"
   },
   "anthropic-design-handoff": {
     "repo": "anthropics/knowledge-work-plugins",
     "ref": "main",
-    "commit": "2baf6d1eded3cd7aeff0b5c5918601a5799189b4",
-    "synced_at": "2026-11-23"
+    "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+    "synced_at": "2026-12-21"
   },
   "impeccable": {
     "repo": "pbakaus/impeccable",
     "ref": "main",
-    "commit": "b49177d32788f2dc585c42831d845dacf1ebed2c",
-    "synced_at": "2026-11-23"
+    "commit": "cd6468b3fa292d0c1625ebf275e0221d14858b77",
+    "synced_at": "2026-12-21"
   },
   "ui-ux-pro-max": {
     "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
     "ref": "main",
-    "commit": "e8b065f0f3aaf2e680fd125f000e4f5e351ed108",
-    "synced_at": "2026-11-23"
+    "commit": "435d25c34b0667df8b62fd31f18866adf9fd948a",
+    "synced_at": "2026-12-21"
   },
   "taste": {
     "repo": "leonxlnx/taste-skill",
     "ref": "main",
-    "commit": "6c0b5c78f5d31776e2210305abaa210cdc0030bf",
-    "synced_at": "2026-11-23"
+    "commit": "bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb",
+    "synced_at": "2026-12-21"
   },
   "taste-classics": {
     "repo": "leonxlnx/taste-skill-classics",
@@ -56,25 +56,25 @@
   "designed-by-ai": {
     "repo": "designed-by-ai/skills",
     "ref": "main",
-    "commit": "03c20aec6dcedb5fabfb03dc37982eb52ef19ed6",
-    "synced_at": "2026-10-23"
+    "commit": "f47b51b1bccec1eb6394709edd0230db0c32863f",
+    "synced_at": "2026-12-21"
   },
   "hyperframes": {
     "repo": "heygen-com/hyperframes",
     "ref": "main",
-    "commit": "457cc5692685712c73c7358442b2484fbd1c321a",
-    "synced_at": "2026-11-23"
+    "commit": "efdf5d8b79bc7a15bff0a45e4a528034ee891816",
+    "synced_at": "2026-12-21"
   },
   "emil": {
     "repo": "emilkowalski/skills",
     "ref": "main",
-    "commit": "64eb3deb9a5fbfa041faf783e0bc3fd635872e9c",
-    "synced_at": "2026-11-16"
+    "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
+    "synced_at": "2026-12-21"
   },
   "emil-native": {
     "repo": "emilkowalski/skills",
     "ref": "main",
-    "commit": "64eb3deb9a5fbfa041faf783e0bc3fd635872e9c",
-    "synced_at": "2026-11-16"
+    "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
+    "synced_at": "2026-12-21"
   }
 }
