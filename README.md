@@ -143,13 +143,13 @@ them.
 <!-- SKILLS:START -->
 | Plugin | Skills | Count |
 |---|---|---|
-| `frontend-stack` | `frontend-stack` | 1 |
+| `frontend-stack` | `frontend-stack`, `visual-state-matrix` | 2 |
 | `frontend-design` | `frontend-design` | 1 |
 | `ux-research` | `research-synthesis`, `user-research`, `ux-copy` | 3 |
 | `design-handoff` | `design-critique`, `design-handoff` | 2 |
 | `impeccable` | `impeccable` | 1 |
 | `ui-ux-pro-max` | `banner-design`, `brand`, `design`, `design-system`, `slides`, `ui-styling`, `ui-ux-pro-max` | 7 |
-| `taste` | `design-taste-frontend` | 1 |
+| `taste` | `design-taste-frontend`, `taste-brand-mark`, `taste-style-character`, `taste-data-picture`, `taste-illustrate`, `taste-image-direction`, `taste-style-index`, `taste-mascot`, `taste-style-objects`, `taste-style-operations`, `taste-style-photographic`, `taste-style-print`, `taste-style-signal`, `taste-style-space`, `taste-style-type`, `taste-style-workspace` | 16 |
 | `taste-classics` | `industrial-brutalist-ui`, `minimalist-ui`, `high-end-visual-design`, `stitch-design-taste` | 4 |
 | `hallmark` | `hallmark` | 1 |
 | `taste-imagegen` | `brandkit`, `image-to-code`, `imagegen-frontend-mobile`, `imagegen-frontend-web` | 4 |
@@ -157,7 +157,7 @@ them.
 | `hyperframes` | `hyperframes`, `hyperframes-cli`, `hyperframes-registry`, `media-use` | 4 |
 | `emil-design-eng` | `animate`, `animation-vocabulary`, `apple-design`, `ask-sonner`, `emil-design-eng`, `find-animation-opportunities`, `improve-animations`, `mobile-native`, `pick-ui-library`, `prototype`, `review-animations` | 11 |
 | `emil-native` | `animate-expo`, `write-swift` | 2 |
-| **Total** | | **43** |
+| **Total** | | **59** |
 <!-- SKILLS:END -->
 
 | Plugin | Best for |
